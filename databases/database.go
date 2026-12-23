@@ -1,13 +1,14 @@
 package databases
 
 import (
-    "fmt"
-    "log"
-    "os"
+	"fmt"
+	"katalion-project/models"
+	"log"
+	"os"
 
-    "github.com/joho/godotenv"
-    "gorm.io/driver/postgres"
-    "gorm.io/gorm"
+	"github.com/joho/godotenv"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 var DB *gorm.DB
@@ -32,6 +33,10 @@ func ConnectDatabase() {
     if err != nil {
         log.Fatal("Gagal koneksi database:", err)
     }
+    err = database.AutoMigrate(&models.User{}, &models.WebProfile{}, &models.Dokumentasi{})
+	if err != nil {
+		log.Fatal("gagal migrate database : ", err)
+	}
 
     DB = database
 

@@ -25,12 +25,19 @@ func main(){
 	// log.Println("Berhasil membuat tabel")
 
 	webProfileController := controllers.NewWebProfileController(databases.DB)
+	userController := controllers.NewUserController(databases.DB)
 
 	router := gin.Default()
 
-	router.GET("/webProfile", webProfileController.GetAllWebProfile)
-	router.POST("/webProfile", webProfileController.CreateWebProfile)
-	router.PUT("/webProfile/:id", webProfileController.UpdateWebProfile)
+	api:=router.Group("/api")
+	{
+
+		api.GET("/webProfile", webProfileController.GetAllWebProfile)
+		api.POST("/webProfile", webProfileController.CreateWebProfile)
+		api.PUT("/webProfile/:id", webProfileController.UpdateWebProfile)
+
+		api.POST("/user", userController.CreateUser)
+	}
 
 	router.Run(":8080")
 }
