@@ -2,7 +2,9 @@ package controllers
 
 import (
 	"katalion-project/models"
+	"katalion-project/validation"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -16,6 +18,18 @@ func NewWebProfileController(db *gorm.DB) *WebProfileController {
     return &WebProfileController{
         DB: db,
     }
+}
+
+type AuthInputDokumentasi struct {
+    KegiatanID uint `json:"kegiatanID" binding:"required"`
+    File string `json:"file" binding:"required"`
+}
+
+type AuthInputWebProfile struct {
+	NamaKegiatan	string `json:"namaKegiatan" binding:"required"`
+	Tanggal     time.Time `json:"tanggal" binding:"required"`
+	Deskripsi	 string `json:"deskripsi" binding:"required"`
+    Dokumentasi  []AuthInputDokumentasi  `json:"dokumentasi"`
 }
 
 func (w *WebProfileController) GetAllWebProfile(ctx *gin.Context) {
@@ -37,16 +51,34 @@ func (w *WebProfileController) GetAllWebProfile(ctx *gin.Context) {
 }
 
 func (w *WebProfileController) CreateWebProfile(ctx *gin.Context) {
-    var webProfile models.WebProfile
+    var input AuthInputWebProfile
 
     // Mengambil data JSON dari request body
-    if err := ctx.ShouldBindJSON(&webProfile); err != nil {
+    if err := ctx.ShouldBindJSON(&input); err != nil {
         ctx.JSON(http.StatusBadRequest, gin.H{
-            "message": "Format data tidak valid",
-            "error":   err.Error(),
+            "success": false,
+            "message": "Validasi input gagal",
+            "errors":  validation.ValidationErrorWebProfile(err),
         })
         return
     }
+
+    // Mapping dokumentasi
+    var dokumentasi []models.Dokumentasi
+
+    for _, item := range input.Dokumentasi {
+        dokumentasi = append(dokumentasi, models.Dokumentasi{
+            KegiatanID: item.KegiatanID,
+            File: item.File,
+        })
+    }
+
+    webProfile := models.WebProfile{
+        NamaKegiatan : input.NamaKegiatan,
+        Tanggal : input.Tanggal,
+        Deskripsi : input.Deskripsi,
+        Dokumentasi:  dokumentasi,
+    } 
 
     // Menyimpan data ke database
     if err := w.DB.Create(&webProfile).Error; err != nil {
@@ -77,21 +109,68 @@ func (w *WebProfileController) UpdateWebProfile(ctx *gin.Context) {
     }
 
     // Mengambil data baru dari request body
-    var input models.WebProfile
+    var input AuthInputWebProfile
 
     if err := ctx.ShouldBindJSON(&input); err != nil {
         ctx.JSON(http.StatusBadRequest, gin.H{
+            "success": false,
             "message": "Format data tidak valid",
-            "error":   err.Error(),
+            "errors":  validation.ValidationErrorWebProfile(err),
         })
         return
     }
 
-    // Update data
-    if err := w.DB.Model(&webProfile).Updates(input).Error; err != nil {
+     // Menjalankan database transaction
+    err := w.DB.Transaction(func(tx *gorm.DB) error {
+
+        // Update data kegiatan
+        if err := tx.Model(&webProfile).Updates(map[string]interface{}{
+            "namaKegiatan": input.NamaKegiatan,
+            "tanggal":       input.Tanggal,
+            "deskripsi":     input.Deskripsi,
+        }).Error; err != nil {
+            return err
+        }
+
+        // Hapus dokumentasi lama
+        if err := tx.Where(`"kegiatanID" = ?`, webProfile.ID).
+            Delete(&models.Dokumentasi{}).Error; err != nil {
+            return err
+        }
+
+        // Mapping dokumentasi baru
+        var dokumentasi []models.Dokumentasi
+
+        for _, item := range input.Dokumentasi {
+            dokumentasi = append(dokumentasi, models.Dokumentasi{
+                KegiatanID: webProfile.ID,
+                File:       item.File,
+            })
+        }
+
+        // Simpan dokumentasi baru
+        if len(dokumentasi) > 0 {
+            if err := tx.Create(&dokumentasi).Error; err != nil {
+                return err
+            }
+        }
+
+        return nil
+    })
+
+    // Cek hasil transaction
+    if err != nil {
         ctx.JSON(http.StatusInternalServerError, gin.H{
-            "message": "Gagal memperbarui dokumentasi",
-            "error":   err.Error(),
+            "message": "Gagal memperbarui kegiatan",
+            "error": err.Error(),
+        })
+        return
+    }
+
+    // Ambil kembali data beserta dokumentasinya
+    if err := w.DB.Preload("Dokumentasi").First(&webProfile, id).Error; err != nil {
+        ctx.JSON(http.StatusInternalServerError, gin.H{
+            "message": "Gagal mengambil data terbaru",
         })
         return
     }
