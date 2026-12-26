@@ -74,7 +74,7 @@ func (k *KeluhanController) CreateKeluhan(ctx *gin.Context) {
 }
 
 func (w *KeluhanController) UpdateKeluhan(ctx *gin.Context) {
-    var keluhan models.WebProfile
+    var keluhan models.Keluhan
 
     id := ctx.Param("id")
 
@@ -87,7 +87,7 @@ func (w *KeluhanController) UpdateKeluhan(ctx *gin.Context) {
     }
 
     // Mengambil data baru dari request body
-    var input AuthInputWebProfile
+    var input AuthInputKeluhan
 
     if err := ctx.ShouldBindJSON(&input); err != nil {
         ctx.JSON(http.StatusBadRequest, gin.H{
